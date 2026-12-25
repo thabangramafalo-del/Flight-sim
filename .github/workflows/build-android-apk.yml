@@ -46,7 +46,7 @@ jobs:
           gradle-version: '8.2.1'
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build web app
         run: npm run build
@@ -54,7 +54,7 @@ jobs:
       - name: Ensure Capacitor Android packages are installed
         run: |
           if [ ! -d "node_modules/@capacitor/android" ]; then
-            npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+            npm install --legacy-peer-deps --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           fi
 
       - name: Sync Capacitor Android project (preserving custom native files)
