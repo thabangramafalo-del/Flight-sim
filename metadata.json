@@ -1,0 +1,6 @@
+{
+  "name": "Airbus A320-200 Flight Simulator",
+  "description": "Professional native Android Airbus A320-200 flight simulator with dark cockpit theme, working overhead panel, PFD/ND, ECAM, and dynamic checklists.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

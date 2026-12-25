@@ -1,0 +1,6 @@
+include ':app'
+if (file('../node_modules/@capacitor/android/capacitor').exists()) {
+    include ':capacitor-cordova-android-plugins'
+    project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+    apply from: 'capacitor.settings.gradle'
+}
