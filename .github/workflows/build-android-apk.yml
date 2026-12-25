@@ -18,13 +18,13 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Set up Java 17 (Temurin)
+      - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Configure Android SDK (pre-installed on ubuntu-latest)
+      - name: Configure Android SDK & Accept Licenses
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ -z "$SDK_ROOT" ]; then
@@ -38,12 +38,12 @@ jobs:
           fi
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Set up Gradle
+      - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.2.1'
+          gradle-version: '8.11.1'
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -51,45 +51,56 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Ensure Capacitor Android packages are installed
+      - name: Ensure aligned Capacitor 7 packages are installed
         run: |
-          if [ ! -d "node_modules/@capacitor/android" ]; then
-            npm install --legacy-peer-deps --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          fi
+          rm -f capacitor.config.ts
+          npm install --legacy-peer-deps --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 
-      - name: Sync Capacitor Android project (preserving custom native files)
+      - name: Initialize & Sync Capacitor Android project
         run: |
           mkdir -p /tmp/custom_android
-          cp android/app/src/main/java/com/a320/sim/MainActivity.java /tmp/custom_android/
-          cp android/app/src/main/AndroidManifest.xml /tmp/custom_android/
-          cp android/app/src/main/res/xml/game_mode_config.xml /tmp/custom_android/
-          cp android/app/build.gradle /tmp/custom_android/app_build.gradle
-          if [ ! -f "android/gradlew" ]; then
+          if [ -f "android/app/src/main/java/com/a320/sim/MainActivity.java" ]; then
+            cp android/app/src/main/java/com/a320/sim/MainActivity.java /tmp/custom_android/
+          fi
+          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
+            cp android/app/src/main/AndroidManifest.xml /tmp/custom_android/
+          fi
+          if [ -f "android/app/src/main/res/xml/game_mode_config.xml" ]; then
+            cp android/app/src/main/res/xml/game_mode_config.xml /tmp/custom_android/
+          fi
+
+          if [ ! -d "android" ] || [ ! -f "android/app/build.gradle" ] || [ ! -f "android/app/src/main/res/xml/file_paths.xml" ]; then
+            echo "Generating full Capacitor Android project..."
             rm -rf android
             npx cap add android
-            mkdir -p android/app/src/main/java/com/a320/sim
-            mkdir -p android/app/src/main/res/xml
-            cp /tmp/custom_android/MainActivity.java android/app/src/main/java/com/a320/sim/MainActivity.java
-            cp /tmp/custom_android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-            cp /tmp/custom_android/game_mode_config.xml android/app/src/main/res/xml/game_mode_config.xml
-            cp /tmp/custom_android/app_build.gradle android/app/build.gradle
           fi
+
+          mkdir -p android/app/src/main/java/com/a320/sim
+          mkdir -p android/app/src/main/res/xml
+          if [ -f "/tmp/custom_android/MainActivity.java" ]; then
+            cp /tmp/custom_android/MainActivity.java android/app/src/main/java/com/a320/sim/MainActivity.java
+          fi
+          if [ -f "/tmp/custom_android/AndroidManifest.xml" ]; then
+            cp /tmp/custom_android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
+          if [ -f "/tmp/custom_android/game_mode_config.xml" ]; then
+            cp /tmp/custom_android/game_mode_config.xml android/app/src/main/res/xml/game_mode_config.xml
+          fi
+
           npx cap sync android
 
       - name: Verify Gradle Wrapper
         run: |
-          if [ ! -f "android/gradlew" ]; then
-            echo "Generating Gradle wrapper..."
-            cd android && gradle wrapper --gradle-version 8.2.1
+          if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "Generating Gradle wrapper 8.11.1..."
+            cd android && gradle wrapper --gradle-version 8.11.1
             cd ..
           fi
           chmod +x android/gradlew
 
       - name: Build Debug APK
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
@@ -101,20 +112,23 @@ jobs:
       - name: Build Signed Release APK (optional via GitHub Secrets)
         id: release_build
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > android/release.keystore
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release.keystore
             cd android
-            chmod +x gradlew
-            KEYSTORE_PATH=release.keystore ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon --stacktrace \
+              -Pandroid.injected.signing.store.file="$PWD/release.keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
             rm -f release.keystore
             echo "built=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Signing secrets not configured; skipping release APK."
+            echo "ANDROID_KEYSTORE_BASE64 signing secrets not configured; skipping release APK."
             echo "built=false" >> "$GITHUB_OUTPUT"
           fi
 
